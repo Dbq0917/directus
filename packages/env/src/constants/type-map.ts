@@ -133,6 +133,8 @@ export const TYPE_MAP = {
 	AUTH_PROVIDERS: 'string-array',
 	AUTH_DISABLE_DEFAULT: 'boolean',
 	AUTH_ALLOWED_PUBLIC_URLS: 'string-array',
+	AUTH_CREDENTIAL_INDEX_ENABLED: 'boolean',
+	AUTH_CREDENTIAL_INDEX_PATH: 'string',
 
 	CORS_ENABLED: 'boolean',
 	CORS_METHODS: 'string',

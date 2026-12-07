@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { useEnv } from '@directus/env';
 import type { SchemaOverview } from '@directus/types';
 import Keyv, { type KeyvOptions } from 'keyv';
+import { getCredentialIndex } from './auth/credential-index.js';
 import { useBus } from './bus/index.js';
 import { useLogger } from './logger/index.js';
 import { clearCache as clearPermissionCache } from './permissions/cache.js';
@@ -110,6 +111,11 @@ export async function clearSystemCache(opts?: {
 
 	// Since a lot of cached permission function rely on the schema it needs to be cleared as well
 	await clearPermissionCache();
+
+	// Roles, policies, user status, and static tokens can all change the identity resolved
+	// for a credential. Bump the shared index generation so no instance keeps answering
+	// with a pre-change identity.
+	await getCredentialIndex().clear();
 
 	messenger.publish<CacheMessage>('schemaChanged', {
 		autoPurgeCache: opts?.autoPurgeCache,

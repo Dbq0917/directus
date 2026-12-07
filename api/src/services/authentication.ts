@@ -13,6 +13,7 @@ import jwt from 'jsonwebtoken';
 import type { Knex } from 'knex';
 import { clone, cloneDeep } from 'lodash-es';
 import { getAuthProvider } from '../auth.js';
+import { getCredentialIndex } from '../auth/credential-index.js';
 import { DEFAULT_AUTH_PROVIDER } from '../constants.js';
 import getDatabase from '../database/index.js';
 import emitter from '../emitter.js';
@@ -551,8 +552,10 @@ export class AuthenticationService {
 	async logout(refreshToken: string): Promise<void> {
 		const record = await this.knex
 			.select<
-				User & Session
-			>('u.id', 'u.first_name', 'u.last_name', 'u.email', 'u.password', 'u.status', 'u.role', 'u.provider', 'u.external_identifier', 'u.auth_data')
+				User & Session & { session_expires: Date | string }
+			>('u.id', 'u.first_name', 'u.last_name', 'u.email', 'u.password', 'u.status', 'u.role', 'u.provider', 'u.external_identifier', 'u.auth_data', {
+				session_expires: 's.expires',
+			})
 			.from('directus_sessions as s')
 			.innerJoin('directus_users as u', 's.user', 'u.id')
 			.where('s.token', refreshToken)
@@ -561,6 +564,19 @@ export class AuthenticationService {
 
 		if (record) {
 			const user = record;
+			const sessionExpiresAt = new Date(record.session_expires).getTime();
+
+			// Persist the tombstone before touching the database. If the process is killed
+			// here, every instance still rejects the credential instead of briefly trusting
+			// a now-revoked session that the database hasn't removed yet.
+			await getCredentialIndex().revokeSession(
+				refreshToken,
+				Math.max(
+					Date.now() + env.ACCESS_TOKEN_TTL,
+					Date.now() + env.SESSION_COOKIE_TTL,
+					Number.isNaN(sessionExpiresAt) ? 0 : sessionExpiresAt,
+				),
+			);
 
 			const provider = getAuthProvider(user.provider);
 			await provider.logout(clone(user));

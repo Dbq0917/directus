@@ -16,6 +16,7 @@ import { FailedValidationError, joiValidationErrorItemToErrorExtensions } from '
 import Joi from 'joi';
 import jwt from 'jsonwebtoken';
 import { isEmpty } from 'lodash-es';
+import { getCredentialIndex } from '../auth/credential-index.js';
 import { clearSystemCache } from '../cache.js';
 import { DEFAULT_AUTH_PROVIDER } from '../constants.js';
 import getDatabase from '../database/index.js';
@@ -132,6 +133,11 @@ export class UsersService extends ItemsService {
 		} else {
 			await this.knex.from('directus_sessions').whereIn('user', userKeys).delete();
 		}
+
+		// Sessions and static tokens belong to the same credential index. Clearing it
+		// instead of only deleting rows guarantees other instances stop trusting cached
+		// identities immediately, even when they share no message bus.
+		await getCredentialIndex().clear();
 	}
 
 	/**
@@ -354,6 +360,10 @@ export class UsersService extends ItemsService {
 			await this.clearUserSessions(keys);
 		} else if (data['password'] !== undefined || data['email'] !== undefined) {
 			await this.clearUserSessions(keys, this.accountability?.session);
+		}
+
+		if ('token' in data) {
+			await getCredentialIndex().clear();
 		}
 
 		// Only clear the caches if the role has been updated
